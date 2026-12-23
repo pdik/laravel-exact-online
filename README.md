@@ -378,8 +378,16 @@ final class TenantTokenStore implements TokenStore, ResolvesConnections
 - Set it as `token_store` in the config. `cursor_store` works the same way; set `load_migrations` to `false` if you
   bind them in the container instead of the config.
 - Encrypt the tokens, and read and write them outside any transaction of the caller: after a rollback you would be left
-  with a refresh token that Exact has already revoked. The default store uses a separate database connection for this,
-  except on SQLite.
+  with a refresh token that Exact has already revoked. `Support\OutsideTransaction` does this for you, as it does for
+  the default store: it hands your callback the name of a separate database connection while a transaction is open
+  (except on SQLite and in tests).
+
+  ```php
+  public function save(string $connection, Token $token): void
+  {
+      $this->outsideTransaction->run(null, fn (?string $database) => Integration::on($database)->...);
+  }
+  ```
 - Tenants with their own app or country site: use `SettingsCredentialsResolver` or implement `CredentialsResolver`.
 - The built-in webhook URL names one connection. Exact allows one subscription per topic, app and division, so when two
   tenants share a division, subscribe with a URL without a connection:
@@ -392,7 +400,8 @@ final class TenantTokenStore implements TokenStore, ResolvesConnections
 ```php
 $exact = ExactOnline::fake()
     ->returns(Account::class, [['ID' => $id, 'Name' => 'Acme']])
-    ->fails(Item::class, 500, 'Something is wrong');
+    ->fails(Item::class, 500, 'Something is wrong')
+    ->fails(SalesEntry::class, 400, 'Period is closed', when: fn (array $body) => $body['YourRef'] === 'INV-2');
 
 // run your code
 
@@ -400,7 +409,7 @@ $exact->assertSent('POST', SalesEntry::class, fn (array $body) => $body['Journal
 $this->call('POST', '/exact-online/webhook/default', content: $exact->webhook(Topic::Accounts, $id))->assertOk();
 ```
 
-These calls stay out of `Http::fake()` and `Http::assertSent()`. The real client runs underneath, so a wrong property name fails your test instead of production.
+Created records get a new key of their own, unless `returns()` or the payload has one. These calls stay out of `Http::fake()` and `Http::assertSent()`. The real client runs underneath, so a wrong property name fails your test instead of production.
 
 ## What it does not do
 
