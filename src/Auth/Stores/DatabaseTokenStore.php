@@ -6,15 +6,13 @@ namespace Pdik\ExactOnline\Auth\Stores;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Contracts\Foundation\Application;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Builder;
 use Pdik\ExactOnline\Auth\Token;
 use Pdik\ExactOnline\Contracts\ResolvesConnections;
 use Pdik\ExactOnline\Contracts\TokenStore;
 use Pdik\ExactOnline\Exceptions\ConfigurationException;
 use Pdik\ExactOnline\Models\ExactConnection;
-use PDO;
+use Pdik\ExactOnline\Support\OutsideTransaction;
 
 /**
  * Default store: one row per connection with encrypted tokens.
@@ -24,12 +22,9 @@ use PDO;
  */
 final class DatabaseTokenStore implements ResolvesConnections, TokenStore
 {
-    private const string SEPARATE = 'exact-online-tokens';
-
     public function __construct(
-        private readonly DatabaseManager $database,
         private readonly Repository $config,
-        private readonly Application $app,
+        private readonly OutsideTransaction $transaction,
     ) {}
 
     public function find(string $connection): ?Token
@@ -76,26 +71,9 @@ final class DatabaseTokenStore implements ResolvesConnections, TokenStore
      */
     private function using(callable $callback): mixed
     {
-        $name = $this->config->get('exact-online.token_connection');
-        $current = $this->database->connection($name);
-
-        // SQLite allows one writer, so a second connection would wait for the transaction it is called from. Tests
-        // usually run inside a transaction that has to see and roll back everything.
-        if ($current->transactionLevel() === 0 || $current->getDriverName() === 'sqlite' || $this->app->runningUnitTests()) {
-            return $callback(ExactConnection::on($name)->useWritePdo());
-        }
-
-        $config = $current->getConfig();
-        // Eloquent saves a model through the connection its row says it came from.
-        $config['name'] = self::SEPARATE;
-        // A persistent connection would be the very session that holds the transaction.
-        $config['options'] = [PDO::ATTR_PERSISTENT => false] + ($config['options'] ?? []);
-        $this->database->connectUsing(self::SEPARATE, $config, force: true);
-
-        try {
-            return $callback(ExactConnection::on(self::SEPARATE));
-        } finally {
-            $this->database->purge(self::SEPARATE);
-        }
+        return $this->transaction->run(
+            $this->config->get('exact-online.token_connection'),
+            fn (?string $connection): mixed => $callback(ExactConnection::on($connection)->useWritePdo()),
+        );
     }
 }

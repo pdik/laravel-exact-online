@@ -312,6 +312,43 @@ Everything extends `ExactOnlineException`, which has `isTransient()`:
 | `ServerException`, `ConnectionFailedException` | Temporary; reads were already retried |
 | `OutcomeUnknownException` | A create may or may not have succeeded |
 
+## Storage
+
+By default the package creates two tables, for tokens and sync cursors. Rename them under `tables` in the config.
+
+To use a key/value settings table of your app instead, pick these classes. Migrations of tables you no longer need are
+not loaded:
+
+```php
+// config/exact-online.php
+'token_store' => SettingsTokenStore::class,
+'cursor_store' => SettingsCursorStore::class,
+'credentials_resolver' => SettingsCredentialsResolver::class,  // optional
+
+'settings' => [
+    'table' => 'options',
+    'key' => 'option_name',
+    'value' => 'option_value',                     // text or longer
+    'attributes' => ['group' => 'exact-online'],   // other columns that must have a value
+    'timestamps' => false,
+],
+```
+
+Tokens and app registrations are encrypted. With `SettingsCredentialsResolver` each connection can have its own app; a
+connection without one uses the config:
+
+```php
+app(SettingsCredentialsResolver::class)->save('tenant-7', new Credentials(
+    clientId: $id, clientSecret: $secret, redirectUri: route('exact.callback'), webhookSecrets: [$webhookSecret],
+    baseUrl: Region::Belgium->baseUrl(),
+));
+```
+
+Does your table work differently, or do you use a settings package? Implement `SettingsStore` (four methods) and set it as
+`settings_store`. For columns on your own model, implement `TokenStore`, as shown below.
+
+Choose before you connect: tokens are not moved when you change this.
+
 ## Multi-tenant apps
 
 Name connections after what owns them (`tenant-7`, a connection's UUID). To keep tokens with your own model, implement
@@ -339,11 +376,11 @@ final class TenantTokenStore implements TokenStore, ResolvesConnections
 ```
 
 - Set it as `token_store` in the config. `cursor_store` works the same way; set `load_migrations` to `false` if you
-  replace both.
+  bind them in the container instead of the config.
 - Encrypt the tokens, and read and write them outside any transaction of the caller: after a rollback you would be left
   with a refresh token that Exact has already revoked. The default store uses a separate database connection for this,
   except on SQLite.
-- Tenants with their own app or country site: implement `CredentialsResolver`.
+- Tenants with their own app or country site: use `SettingsCredentialsResolver` or implement `CredentialsResolver`.
 - The built-in webhook URL names one connection. Exact allows one subscription per topic, app and division, so when two
   tenants share a division, subscribe with a URL without a connection:
   `EXACT_ONLINE_WEBHOOK_URL=https://your-app.test/exact-online/webhook`. Both then get the event. That URL is checked

@@ -26,3 +26,15 @@ Version 2 is a new package with a new API; there is no compatibility layer.
    | `ExactOnline::connectionSetBaseUrl(...)` | `EXACT_ONLINE_REGION` or `EXACT_ONLINE_BASE_URL` |
 
 Webhooks can only be received after you set `EXACT_ONLINE_WEBHOOK_SECRET`, which differs from the client secret.
+
+# Coming from pdik/laravelexactonline
+
+That package is replaced by this one, which shares no code with it.
+
+1. Replace `pdik/laravelexactonline` with `pdik/laravel-exact-online`.
+2. Rename `EXACT_CLIENT_ID`, `EXACT_CLIENT_SECRET` and `EXACT_WEBHOOK_SECRET` to `EXACT_ONLINE_CLIENT_ID`,
+   `EXACT_ONLINE_CLIENT_SECRET` and `EXACT_ONLINE_WEBHOOK_SECRET`.
+3. To keep using its settings table, choose the `Settings` classes as described under Storage in the README, with
+   `option_name` and `option_value` as columns and `timestamps` off.
+4. Connect again, and remove the old `EXACT_*` rows: they hold unencrypted tokens.
+5. Listen to the events of this package instead of `AccountsUpdated` and the like; see Webhooks in the README.

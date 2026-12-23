@@ -60,3 +60,9 @@ $this->call('POST', $webhookUrl, content: $exact->webhook(Topic::Accounts, $id))
 ```
 
 Include the real key property in `returns()` (`EntryID` for sales entries); unknown properties are refused.
+
+## Storage
+
+Tokens, cursors and app registrations go where `token_store`, `cursor_store` and `credentials_resolver` in
+`config/exact-online.php` say. For a key/value settings table use the classes in `Pdik\ExactOnline\Settings` and describe
+the table under `settings`; do not write a token store of your own for that.

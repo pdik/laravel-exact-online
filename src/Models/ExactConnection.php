@@ -17,8 +17,6 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ExactConnection extends Model
 {
-    protected $table = 'exact_online_connections';
-
     protected $guarded = [];
 
     protected $hidden = ['access_token', 'refresh_token'];
@@ -31,5 +29,10 @@ class ExactConnection extends Model
             'refresh_token' => 'encrypted',
             'expires_at' => 'immutable_datetime',
         ];
+    }
+
+    public function getTable(): string
+    {
+        return config('exact-online.tables.connections') ?? 'exact_online_connections';
     }
 }

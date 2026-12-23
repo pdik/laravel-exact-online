@@ -13,8 +13,10 @@ use Pdik\ExactOnline\Auth\Stores\DatabaseTokenStore;
 use Pdik\ExactOnline\Contracts\CredentialsResolver;
 use Pdik\ExactOnline\Contracts\CursorStore;
 use Pdik\ExactOnline\Contracts\ResolvesConnections;
+use Pdik\ExactOnline\Contracts\SettingsStore;
 use Pdik\ExactOnline\Contracts\TokenStore;
 use Pdik\ExactOnline\Entities\EntityMap;
+use Pdik\ExactOnline\Settings\DatabaseSettings;
 use Pdik\ExactOnline\Support\EventDispatcher;
 use Pdik\ExactOnline\Sync\DatabaseCursorStore;
 use Pdik\ExactOnline\Webhooks\WebhookHandler;
@@ -40,6 +42,8 @@ final class ExactOnlineServiceProvider extends ServiceProvider
         $this->app->bindIf(TokenStore::class, $configured('token_store', DatabaseTokenStore::class));
         $this->app->bindIf(CursorStore::class, $configured('cursor_store', DatabaseCursorStore::class));
         $this->app->bindIf(CredentialsResolver::class, $configured('credentials_resolver', ConfigCredentialsResolver::class));
+
+        $this->app->bindIf(SettingsStore::class, $configured('settings_store', DatabaseSettings::class));
 
         // A token store that knows its divisions also finds the connection for a webhook.
         $this->app->bindIf(ResolvesConnections::class, function (Application $app): ResolvesConnections {
@@ -72,7 +76,11 @@ final class ExactOnlineServiceProvider extends ServiceProvider
         }
 
         if ($config->get('exact-online.load_migrations', true)) {
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+            // Only the tables that are used.
+            $this->loadMigrationsFrom(array_keys(array_filter([
+                __DIR__.'/../database/migrations/2026_01_01_000000_create_exact_online_connections_table.php' => ($config->get('exact-online.token_store') ?? DatabaseTokenStore::class) === DatabaseTokenStore::class,
+                __DIR__.'/../database/migrations/2026_01_01_000001_create_exact_online_sync_cursors_table.php' => ($config->get('exact-online.cursor_store') ?? DatabaseCursorStore::class) === DatabaseCursorStore::class,
+            ])));
         }
 
         $this->publishes([__DIR__.'/../config/exact-online.php' => $this->app->configPath('exact-online.php')], 'exact-online-config');

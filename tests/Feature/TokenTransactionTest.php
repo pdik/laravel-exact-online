@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Pdik\ExactOnline\Auth\Stores\DatabaseTokenStore;
+use Pdik\ExactOnline\Contracts\CursorStore;
 use Pdik\ExactOnline\Exceptions\RequestRejectedException;
 use Pdik\ExactOnline\Facades\ExactOnline;
+use Pdik\ExactOnline\Settings\SettingsCursorStore;
+use Pdik\ExactOnline\Settings\SettingsTokenStore;
 
 /*
  * SQLite cannot show this, so it takes a MySQL or MariaDB server: DB_CONNECTION=mysql DB_DATABASE=... vendor/bin/pest
@@ -81,4 +86,26 @@ it('leaves the transaction alone on persistent connections', function () {
 
     expect(DB::table('exact_online_sync_cursors')->count())->toBe(2);
     DB::table('exact_online_sync_cursors')->delete();
+});
+
+it('keeps tokens but not cursors in a settings table when the transaction rolls back', function () {
+    config(['exact-online.token_store' => SettingsTokenStore::class, 'exact-online.cursor_store' => SettingsCursorStore::class, 'exact-online.settings.table' => 'app_options']);
+    Schema::create('app_options', function (Blueprint $table) {
+        $table->string('key')->unique();
+        $table->text('value');
+        $table->timestamps();
+    });
+
+    try {
+        DB::beginTransaction();
+        DB::table('app_options')->count();
+        $this->connect();
+        app(CursorStore::class)->put('default', 1, 'x', 5);
+        DB::rollBack();
+
+        expect(ExactOnline::isConnected())->toBeTrue()
+            ->and(app(CursorStore::class)->get('default', 1, 'x'))->toBeNull();
+    } finally {
+        Schema::drop('app_options');
+    }
 });

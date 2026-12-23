@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Pdik\ExactOnline\Auth\ConfigCredentialsResolver;
 use Pdik\ExactOnline\Auth\Stores\DatabaseTokenStore;
+use Pdik\ExactOnline\Settings\DatabaseSettings;
 use Pdik\ExactOnline\Sync\DatabaseCursorStore;
 
 return [
@@ -32,9 +33,11 @@ return [
     | Storage
     |--------------------------------------------------------------------------
     |
-    | Swap these for your own classes to keep tokens and cursors elsewhere, for example with a tenant. The
-    | migrations only serve the default stores. The cache store has to support atomic locks and be shared by all
-    | servers; null is your default store.
+    | By default tokens and sync cursors get tables of their own, and the app registration comes from this file.
+    | To use a key/value table of your app instead, pick the classes from Pdik\ExactOnline\Settings:
+    | SettingsTokenStore, SettingsCursorStore and SettingsCredentialsResolver. Or write your own. Migrations
+    | only load for the default stores. The cache store has to support atomic locks and be shared by all servers;
+    | null is your default store.
     |
     */
 
@@ -42,6 +45,26 @@ return [
     'cursor_store' => DatabaseCursorStore::class,
     'credentials_resolver' => ConfigCredentialsResolver::class,
     'load_migrations' => true,
+
+    // Names for the tables of the default stores. Change them before migrating.
+    'tables' => [
+        'connections' => 'exact_online_connections',
+        'sync_cursors' => 'exact_online_sync_cursors',
+    ],
+
+    // Your key/value table, for the Settings classes. If a table and columns cannot describe it, set settings_store to
+    // your own implementation of Contracts\SettingsStore.
+    'settings_store' => DatabaseSettings::class,
+    'settings' => [
+        'connection' => null,
+        'table' => 'settings',
+        'key' => 'key',
+        'value' => 'value',         // a text column: tokens take thousands of characters
+        'attributes' => [],         // fixed values of other columns, such as ['group' => 'exact-online']
+        'timestamps' => true,       // has created_at and updated_at
+        'json' => false,            // the value column is of type json
+        'prefix' => 'exact-online', // keys look like exact-online:token:default
+    ],
 
     // Database connection for the tokens; null is your default. During a transaction the store opens a separate one
     // with the same settings, so that a rollback cannot undo a token refresh (not possible on SQLite).
