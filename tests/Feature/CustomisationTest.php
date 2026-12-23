@@ -6,6 +6,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Pdik\ExactOnline\Auth\Credentials;
 use Pdik\ExactOnline\Auth\Stores\ArrayTokenStore;
 use Pdik\ExactOnline\Auth\Token;
@@ -64,6 +65,45 @@ it('fakes Exact Online', function () {
         ->fails(Account::class, 500, 'Dicht');
     expect(fn () => ExactOnline::crm()->accounts()->get())->toThrow(RequestRejectedException::class, 'Dicht')
         ->and(fn () => $fake->returns(SalesEntry::class, [['ID' => GUID]]))->toThrow(InvalidQueryException::class);
+});
+
+it('gives every created record in the fake a key of its own', function () {
+    ExactOnline::fake();
+    $payload = ['Customer' => GUID, 'Journal' => '70', 'SalesEntryLines' => [['AmountFC' => 1]]];
+
+    $first = ExactOnline::salesEntry()->salesEntries()->create($payload)->key();
+    $second = ExactOnline::salesEntry()->salesEntries()->create($payload)->key();
+
+    expect($first)->toBeString()->not->toBe($second)
+        ->and(Str::isUuid($first))->toBeTrue()
+        ->and(ExactOnline::salesEntry()->salesEntries()->create(['EntryID' => GUID] + $payload)->key())->toBe(GUID);
+});
+
+it('knows the key of every endpoint that creates records', function () {
+    $fake = ExactOnline::fake();
+    $newKey = new ReflectionMethod($fake, 'newKey');
+
+    foreach (glob(__DIR__.'/../../src/Entities/*/*.php') as $file) {
+        $class = 'Pdik\\ExactOnline\\Entities\\'.basename(dirname($file)).'\\'.basename($file, '.php');
+        $generated = array_filter(array_intersect_key($class::TYPES, array_flip($class::KEY)), fn (string $type) => in_array($type, ['guid', 'int', 'int64'], true));
+
+        if (in_array('POST', $class::METHODS, true)) {
+            expect(array_keys($newKey->invoke($fake, strtolower($class::PATH))))->toBe(array_keys($generated), $class);
+        }
+    }
+});
+
+it('fails only the matching calls in the fake', function () {
+    $fake = ExactOnline::fake()
+        ->fails(Account::class, 400, 'Naam bestaat al', when: fn (array $body) => ($body['Name'] ?? null) === 'Dubbel')
+        ->fails(Account::class, 400, 'Te lang', when: fn (array $body) => ($body['Name'] ?? null) === 'Lang');
+
+    expect(ExactOnline::crm()->accounts()->create(['Name' => 'Goed'])->key())->toBeString()
+        ->and(fn () => ExactOnline::crm()->accounts()->create(['Name' => 'Dubbel']))->toThrow(RequestRejectedException::class, 'Naam bestaat al')
+        ->and(fn () => ExactOnline::crm()->accounts()->create(['Name' => 'Lang']))->toThrow(RequestRejectedException::class, 'Te lang');
+
+    $fake->fails(Account::class, 400, 'Dicht');
+    expect(fn () => ExactOnline::crm()->accounts()->create(['Name' => 'Goed']))->toThrow(RequestRejectedException::class, 'Dicht');
 });
 
 it('fakes webhooks', function () {

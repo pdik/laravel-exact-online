@@ -11,7 +11,7 @@ use PDO;
 /**
  * Runs queries apart from any transaction of the caller, by opening a second connection while there is one.
  *
- * @internal
+ * Use it in a token store of your own: a rollback must not bring back a refresh token that Exact has already revoked.
  */
 final readonly class OutsideTransaction
 {

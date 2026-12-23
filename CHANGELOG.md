@@ -11,5 +11,6 @@ Rewritten from scratch as `pdik/laravel-exact-online`; see [UPGRADE.md](UPGRADE.
 - Rate limits, error limits and sequential calls shared between workers.
 - Webhooks: subscriptions, signature checks, queueing and custom events.
 - Incremental sync, including deletions.
-- `ExactOnline::fake()` for tests, and Laravel Boost guidelines.
+- `ExactOnline::fake()` for tests, which gives created records a key and can fail single records, and Laravel Boost guidelines.
+- `Support\OutsideTransaction` for token stores of your own.
 - Requires PHP 8.3 and Laravel 12 or later.

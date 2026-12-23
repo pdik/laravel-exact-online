@@ -40,8 +40,13 @@ final class ExactOnlineFake
     /** @var array<string, list<list<array<string, mixed>>>> Pages per path. */
     private array $pages = [];
 
-    /** @var array<string, array{int, string}> */
+    /** @var array<string, list<array{int, string, (Closure(array<string, mixed>, string): bool)|null}>> */
     private array $errors = [];
+
+    /** @var array<string, array<string, string>> Key property and its type per path. */
+    private array $keys = [];
+
+    private int $lastNumber = 0;
 
     /** @var list<array{method: string, path: string, body: array<string, mixed>, url: string}> */
     private array $sent = [];
@@ -104,13 +109,16 @@ final class ExactOnlineFake
     }
 
     /**
-     * Answer every call to this endpoint with an error.
+     * Answer calls to this endpoint with an error: all of them, or only those that match. Matching failures add up;
+     * one without a closure replaces them.
      *
      * @param  class-string<Entity>  $entity
+     * @param  (Closure(array<string, mixed>, string): bool)|null  $when  Receives the body and the decoded URL.
      */
-    public function fails(string $entity, int $status = 500, string $reason = 'Something is wrong'): self
+    public function fails(string $entity, int $status = 500, string $reason = 'Something is wrong', ?Closure $when = null): self
     {
-        $this->errors[strtolower($entity::PATH)] = [$status, $reason];
+        $path = strtolower($entity::PATH);
+        $this->errors[$path] = [...$when === null ? [] : $this->errors[$path] ?? [], [$status, $reason, $when]];
 
         return $this;
     }
@@ -187,17 +195,62 @@ final class ExactOnlineFake
         $body = in_array($request->method(), ['POST', 'PUT'], true) ? (array) json_decode($request->body(), true) : [];
         $this->sent[] = ['method' => $request->method(), 'path' => $path, 'body' => $body, 'url' => $url];
 
-        if (isset($this->errors[$path])) {
-            [$status, $reason] = $this->errors[$path];
-
-            return Factory::response(['error' => ['code' => '', 'message' => ['lang' => '', 'value' => $reason]]], $status);
+        foreach ($this->errors[$path] ?? [] as [$status, $reason, $when]) {
+            if ($when === null || $when($body, $url)) {
+                return Factory::response(['error' => ['code' => '', 'message' => ['lang' => '', 'value' => $reason]]], $status);
+            }
         }
 
         return match ($request->method()) {
             'GET' => $this->read($path, $url),
-            'POST' => Factory::response(['d' => ($this->pages[$path][0][0] ?? []) + $body], 201),
+            'POST' => Factory::response(['d' => ($this->pages[$path][0][0] ?? []) + $body + $this->newKey($path)], 201),
             default => Factory::response('', 204),
         };
+    }
+
+    /**
+     * A new key for a created record, as Exact would hand out.
+     *
+     * @return array<string, string|int>
+     */
+    private function newKey(string $path): array
+    {
+        $key = [];
+
+        foreach ($this->keys[$path] ??= $this->keyTypes($path) as $property => $type) {
+            $key += match ($type) {
+                'guid' => [$property => (string) Str::uuid()],
+                'int', 'int64' => [$property => ++$this->lastNumber],
+                default => [],
+            };
+        }
+
+        return $key;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function keyTypes(string $path): array
+    {
+        $service = Str::before($path, '/');
+
+        foreach (glob(dirname(__DIR__).'/Entities/*/*.php') ?: [] as $file) {
+            $folder = basename(dirname($file));
+
+            if (strtolower($folder) !== $service) {
+                continue;
+            }
+
+            /** @var class-string<Entity> $class */
+            $class = 'Pdik\\ExactOnline\\Entities\\'.$folder.'\\'.basename($file, '.php');
+
+            if (strtolower($class::PATH) === $path) {
+                return array_intersect_key($class::TYPES, array_flip($class::KEY));
+            }
+        }
+
+        return [];
     }
 
     private function read(string $path, string $url): mixed

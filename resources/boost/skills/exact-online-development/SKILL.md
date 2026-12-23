@@ -59,7 +59,8 @@ $exact->assertSent('POST', SalesEntry::class, fn (array $body) => $body['Journal
 $this->call('POST', $webhookUrl, content: $exact->webhook(Topic::Accounts, $id))->assertOk();
 ```
 
-Include the real key property in `returns()` (`EntryID` for sales entries); unknown properties are refused.
+Include the real key property in `returns()` (`EntryID` for sales entries); unknown properties are refused. Created records
+get a new key by themselves. Fail one record of a batch with `fails(SalesEntry::class, 400, 'Reason', when: fn (array $body) => ...)`.
 
 ## Storage
 
