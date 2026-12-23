@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+use Pdik\ExactOnline\Auth\ConfigCredentialsResolver;
+use Pdik\ExactOnline\Auth\Stores\DatabaseTokenStore;
+use Pdik\ExactOnline\Sync\DatabaseCursorStore;
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | App registration
+    |--------------------------------------------------------------------------
+    |
+    | An app belongs to the country site it was registered on: nl, be, de, fr, es, uk or us. The redirect URI
+    | has to be https and equal to the registered one.
+    |
+    */
+
+    'region' => env('EXACT_ONLINE_REGION', 'nl'),
+    'base_url' => env('EXACT_ONLINE_BASE_URL'),
+    'client_id' => env('EXACT_ONLINE_CLIENT_ID'),
+    'client_secret' => env('EXACT_ONLINE_CLIENT_SECRET'),
+    'redirect_uri' => env('EXACT_ONLINE_REDIRECT_URI'),
+
+    // The connection used when you do not name one.
+    'default' => env('EXACT_ONLINE_CONNECTION', 'default'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Storage
+    |--------------------------------------------------------------------------
+    |
+    | Swap these for your own classes to keep tokens and cursors elsewhere, for example with a tenant. The
+    | migrations only serve the default stores. The cache store has to support atomic locks and be shared by all
+    | servers; null is your default store.
+    |
+    */
+
+    'token_store' => DatabaseTokenStore::class,
+    'cursor_store' => DatabaseCursorStore::class,
+    'credentials_resolver' => ConfigCredentialsResolver::class,
+    'load_migrations' => true,
+
+    // Database connection for the tokens; null is your default. During a transaction the store opens a separate one
+    // with the same settings, so that a rollback cannot undo a token refresh (not possible on SQLite).
+    'token_connection' => null,
+
+    'cache_store' => env('EXACT_ONLINE_CACHE_STORE'),
+
+    // Seconds before expiry to replace an access token. Exact refuses anything from 30 up.
+    'token_leeway' => 15,
+
+    // Exact returns local time without saying so.
+    'timezone' => 'Europe/Amsterdam',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Requests
+    |--------------------------------------------------------------------------
+    |
+    | Only GET requests are retried. `validate` checks payloads against the API reference before sending them.
+    |
+    */
+
+    'validate' => true,
+
+    'http' => [
+        'timeout' => 30,
+        'connect_timeout' => 5,
+        'retries' => 2,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Fair use
+    |--------------------------------------------------------------------------
+    |
+    | Exact allows a number of calls per minute and per day for each app and division, forbids parallel calls, and
+    | blocks an app after 10 errors on one endpoint within an hour.
+    |
+    | max_wait: how many seconds a call may sleep for the minute budget. Beyond that it throws a
+    | RateLimitedException, which the ReleaseWhenThrottled job middleware turns into a delayed retry.
+    |
+    | sequential_wait: how many seconds a call waits for its turn when others are calling the same division. Each
+    | retry waits again, so for web requests that must not hang, lower both of these and http.retries.
+    |
+    */
+
+    'limits' => [
+        'max_wait' => 60,
+        'errors_per_hour' => 8,
+        'sequential' => true,
+        'sequential_wait' => 60,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | OAuth routes
+    |--------------------------------------------------------------------------
+    |
+    | Off by default. When on, `{prefix}/connect` and `{prefix}/callback` connect the default connection. Whoever
+    | passes the middleware can link your app to their administration, so restrict it to administrators.
+    |
+    */
+
+    'oauth' => [
+        'enabled' => false,
+        'prefix' => 'exact-online',
+        'middleware' => ['web', 'auth'],
+        'redirect_to' => '/',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, POST {path}/{connection?} receives webhooks. The secret is shown with your app registration
+    | and is not the client secret. Fill previous_secret while rotating.
+    |
+    | events: your own events per topic, per "Topic.Action" or for "*". They are constructed with the
+    | WebhookReceived event, for example 'SalesInvoices' => [App\Events\InvoiceChanged::class].
+    |
+    */
+
+    'webhooks' => [
+        'enabled' => env('EXACT_ONLINE_WEBHOOKS', false),
+        'path' => 'exact-online/webhook',
+        'middleware' => [],
+        'callback_url' => env('EXACT_ONLINE_WEBHOOK_URL'),
+        'secret' => env('EXACT_ONLINE_WEBHOOK_SECRET'),
+        'previous_secret' => env('EXACT_ONLINE_WEBHOOK_PREVIOUS_SECRET'),
+        'topics' => [],
+        'events' => [],
+        'queue_connection' => null,
+        'queue' => null,
+    ],
+
+    // What `php artisan exact-online:sync` reads: Entities\Sync classes, or class => [properties].
+    'sync' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Customisation
+    |--------------------------------------------------------------------------
+    |
+    | events: package event => your class, constructed with the original event, or false to silence it.
+    | entities: generated entity => your subclass.
+    |
+    */
+
+    'events' => [],
+    'entities' => [],
+
+];
