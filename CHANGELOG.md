@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0-beta.1 (2026-12-24)
 
 Rewritten from scratch as `pdik/laravel-exact-online`; see [UPGRADE.md](UPGRADE.md).
 
@@ -13,4 +13,4 @@ Rewritten from scratch as `pdik/laravel-exact-online`; see [UPGRADE.md](UPGRADE.
 - Incremental sync, including deletions.
 - `ExactOnline::fake()` for tests, which gives created records a key and can fail single records, and Laravel Boost guidelines.
 - `Support\OutsideTransaction` for token stores of your own.
-- Requires PHP 8.3 and Laravel 12 or later.
+- Requires PHP 8.3 and Laravel 12 or later. Works with Guzzle 7 and 8.
