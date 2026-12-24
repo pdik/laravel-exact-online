@@ -5,3 +5,9 @@ parameters:
     level: 6
     paths:
         - src
+    ignoreErrors:
+        # Depends on the Guzzle version: getHandlerContext() is gone in 8.
+        -
+            identifier: function.alreadyNarrowedType
+            path: src/Http/ExactClient.php
+            reportUnmatched: false

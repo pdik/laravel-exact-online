@@ -14,11 +14,8 @@ Requires PHP 8.3+ and Laravel 12 or 13. Coming from version 1? See [UPGRADE.md](
 
 ## Install
 
-Until the package is on Packagist, add the repository first:
-
 ```shell
-composer config repositories.exact-online vcs https://github.com/pdik/laravel-exact-online
-composer require pdik/laravel-exact-online
+composer require pdik/laravel-exact-online:^2.0@beta
 php artisan migrate
 php artisan vendor:publish --tag=exact-online-config   # optional
 ```

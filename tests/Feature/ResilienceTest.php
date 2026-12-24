@@ -122,6 +122,20 @@ it('knows a create never arrived when no connection was made', function () {
     expect(fn () => ExactOnline::crm()->accounts()->create(['Name' => 'x']))->toThrow(ConnectionFailedException::class);
 });
 
+it('tells a refused connection from one that breaks off after sending', function (bool $listening, string $expected) {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $address = stream_socket_get_name($server, false);
+    $listening ?: fclose($server);
+    // Accepted by the system, but nobody answers.
+    config(['exact-online.base_url' => "http://{$address}", 'exact-online.http.timeout' => 1]);
+    Http::allowStrayRequests();
+
+    expect(fn () => ExactOnline::crm()->accounts()->create(['Name' => 'x']))->toThrow($expected);
+})->with([
+    'refused' => [false, ConnectionFailedException::class],
+    'no answer' => [true, OutcomeUnknownException::class],
+]);
+
 it('treats a 500 with an explanation as a rejection', function () {
     Http::fake(['*' => Http::response(exactError('Ongeldig: Dagboek'), 500, ['X-Exact-Correlation-Id' => 'abc'])]);
 

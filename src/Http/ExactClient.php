@@ -272,7 +272,14 @@ final readonly class ExactClient
     {
         $previous = $exception->getPrevious();
 
-        return $previous instanceof ConnectException && in_array($previous->getHandlerContext()['errno'] ?? null, [5, 6, 7, 35, 60], true);
+        if (! $previous instanceof ConnectException) {
+            return false;
+        }
+
+        // Guzzle 7 also uses this class for timeouts and answers that never came. From Guzzle 8 on it only means that no
+        // connection was made.
+        return ! is_callable([$previous, 'getHandlerContext'])
+            || in_array($previous->getHandlerContext()['errno'] ?? null, [5, 6, 7, 35, 60], true);
     }
 
     private function needsDivision(string $path): bool
